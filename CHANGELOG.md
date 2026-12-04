@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v0.1.8
+
+[compare changes](https://github.com/octonull/billingo-mcp/compare/v0.1.7...v0.1.8)
+
+### 🚀 Enhancements
+
+- Billingo_list_bank_sync_accounts tool (IT-344) ([#44](https://github.com/octonull/billingo-mcp/pull/44))
+
+### ❤️ Contributors
+
+- Tóth Tamás <tothtms@gmail.com>
+
 ## v0.1.7
 
 [compare changes](https://github.com/octonull/billingo-mcp/compare/v0.1.6...v0.1.7)
