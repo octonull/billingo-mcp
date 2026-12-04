@@ -91,8 +91,8 @@ jobs:
           grep -q "\"serverInfo\":{\"name\":\"billingo\",\"version\":\"$VERSION\"}" "$RUNNER_TEMP/mcpb.jsonl" \
             || { echo "::error::the unpacked .mcpb server did not answer initialize with the package version"; exit 1; }
           TOOLS=$(grep '"id":2' "$RUNNER_TEMP/mcpb.jsonl" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).result.tools.length")
-          test "$TOOLS" = 24 \
-            || { echo "::error::expected 24 read-only tools from the unpacked .mcpb server, got $TOOLS"; exit 1; }
+          test "$TOOLS" = 25 \
+            || { echo "::error::expected 25 read-only tools from the unpacked .mcpb server, got $TOOLS"; exit 1; }
 
   docker:
     runs-on: ubuntu-latest
