@@ -20,6 +20,17 @@ function readHeader(req: IncomingMessage, name: string): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+/**
+ * DNS-rebinding protection: the Host header must be one of the configured hosts,
+ * compared as the whole header value (port included), as the SDK transport used to.
+ * The SDK deprecated its own `allowedHosts` option in favour of checking it here.
+ */
+function hostAllowed(req: IncomingMessage, allowedHosts: string[] | undefined): boolean {
+  if (allowedHosts === undefined || allowedHosts.length === 0) return true;
+  const host = req.headers.host;
+  return host !== undefined && allowedHosts.includes(host);
+}
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
@@ -47,6 +58,15 @@ export function createHandler(
             ? config.commitSha
             : `${config.commitSha}@${config.buildVersion}`;
       sendJson(res, 200, { buildVer });
+      return;
+    }
+
+    if (!hostAllowed(req, config.allowedHosts)) {
+      sendJson(res, 403, {
+        jsonrpc: '2.0',
+        error: { code: -32000, message: `Invalid Host header: ${req.headers.host ?? ''}` },
+        id: null,
+      });
       return;
     }
 
@@ -92,11 +112,7 @@ export function createHandler(
     // exactOptionalPropertyTypes, omitting an optional key and assigning it `undefined`
     // are different things to the type checker, and the SDK treats them the same at
     // runtime — "not provided" means stateless mode, which is what we want here.
-    const transport = new StreamableHTTPServerTransport({
-      ...(config.allowedHosts === undefined
-        ? {}
-        : { allowedHosts: config.allowedHosts, enableDnsRebindingProtection: true }),
-    });
+    const transport = new StreamableHTTPServerTransport({});
 
     res.on('close', () => {
       void transport.close();
