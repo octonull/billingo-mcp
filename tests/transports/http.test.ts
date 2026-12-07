@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHandler } from '../../src/transports/http.js';
 
@@ -331,5 +331,84 @@ describe('HTTP transport tool categories', () => {
       expect(response.status).toBe(400);
       expect(await response.text()).toContain('Valid: organization');
     }
+  });
+});
+
+describe('HTTP transport host validation', () => {
+  /**
+   * Sends one request with an explicit Host header (fetch cannot set one) to a server
+   * that allows only `mcp.example.com`, and returns the status and body.
+   */
+  async function send(
+    path: string,
+    host: string | undefined,
+  ): Promise<{ status: number; body: string }> {
+    const handler = createHandler({
+      baseUrl: 'https://api.billingo.hu/v3',
+      port: 0,
+      allowedHosts: ['mcp.example.com'],
+      commitSha: undefined,
+      buildVersion: undefined,
+    });
+    // Node itself answers 400 to an HTTP/1.1 request without Host; turning that off
+    // lets the test reach the handler's own check for the missing header.
+    const node = createHttpServer({ requireHostHeader: false }, (req, res) => {
+      void handler(req, res);
+    });
+    await new Promise<void>((resolve) => node.listen(0, resolve));
+    const { port } = node.address() as AddressInfo;
+    try {
+      return await new Promise((resolve, reject) => {
+        const req = request(
+          {
+            host: '127.0.0.1',
+            port,
+            path,
+            method: 'POST',
+            setHost: false,
+            headers: {
+              ...(host === undefined ? {} : { Host: host }),
+              'Content-Type': 'application/json',
+              Accept: 'application/json, text/event-stream',
+              'X-Billingo-Api-Key': 'k',
+            },
+          },
+          (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (chunk: string) => (body += chunk));
+            res.on('end', () => {
+              resolve({ status: res.statusCode ?? 0, body });
+            });
+          },
+        );
+        req.on('error', reject);
+        req.end(JSON.stringify(initialize));
+      });
+    } finally {
+      await new Promise<void>((resolve) =>
+        node.close(() => {
+          resolve();
+        }),
+      );
+    }
+  }
+
+  it('serves a request whose Host is on the list', async () => {
+    expect((await send('/mcp', 'mcp.example.com')).status).toBe(200);
+  });
+
+  it('rejects a foreign Host with a 403 before reading the API key', async () => {
+    const { status, body } = await send('/mcp', 'evil.example.com');
+    expect(status).toBe(403);
+    expect(body).toContain('Invalid Host header: evil.example.com');
+  });
+
+  it('rejects a request with no Host header', async () => {
+    expect((await send('/mcp', undefined)).status).toBe(403);
+  });
+
+  it('still answers the health check on any Host, for load balancers that probe by IP', async () => {
+    expect((await send('/health', '10.0.0.1:3000')).status).toBe(200);
   });
 });
